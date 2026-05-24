@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ReviewGuard AI v3 — Multi-Classifier Fake Review Detection</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="style.css"/>
+<style>
+/* ── ENHANCED v3 STYLES ─────────────────────────────── */
+.classifier-select-wrap { margin-bottom:16px; }
+.clf-label { font-size:13px; color:var(--text-muted); margin-bottom:8px; font-family:var(--font-mono); letter-spacing:.05em; }
+.clf-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.clf-tab {
+  padding:8px 16px; border:1px solid var(--border); border-radius:100px;
+  background:transparent; color:var(--text-muted); font-family:var(--font-head);
+  font-size:13px; font-weight:600; cursor:pointer;
+  transition:all .2s; white-space:nowrap;
+}
+.clf-tab:hover { border-color:var(--grad-a); color:var(--text); }
+.clf-tab.active { background:linear-gradient(135deg,var(--grad-a),var(--grad-b)); border-color:transparent; color:#fff; }
+
+/* Category select */
+.category-select {
+  width:100%; padding:10px 14px; background:var(--surface);
+  border:1px solid var(--border); border-radius:var(--radius);
+  color:var(--text); font-family:var(--font-body); font-size:14px;
+  cursor:pointer; margin-bottom:12px;
+}
+.category-select:focus { outline:none; border-color:var(--grad-a); }
+
+/* DB save indicator */
+.db-saved { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--green); margin-top:8px; opacity:0; transition:opacity .4s; }
+.db-saved.show { opacity:1; }
+.db-dot { width:6px; height:6px; border-radius:50%; background:var(--green); animation:pulse 1.5s infinite; }
+
+/* ── CLASSIFIER PERFORMANCE SECTION ─── */
+.perf-section { margin-top:48px; }
+.perf-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:24px; }
+.perf-title { font-family:var(--font-head); font-size:20px; font-weight:700; }
+.btn-chart {
+  display:inline-flex; align-items:center; gap:8px;
+  padding:10px 22px; border-radius:100px;
+  background:linear-gradient(135deg,var(--grad-b),var(--grad-a));
+  border:none; color:#fff; font-family:var(--font-head);
+  font-weight:600; font-size:14px; cursor:pointer;
+  transition:opacity .2s, transform .2s;
+}
+.btn-chart:hover { opacity:.88; transform:translateY(-1px); }
+
+/* Chart modal */
+.chart-modal {
+  position:fixed; inset:0; background:rgba(6,6,20,.85);
+  backdrop-filter:blur(12px); z-index:9000;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; pointer-events:none; transition:opacity .3s;
+}
+.chart-modal.open { opacity:1; pointer-events:all; }
+.chart-box {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:var(--radius-lg); padding:32px;
+  width:min(720px, 95vw); max-height:90vh; overflow-y:auto;
+  transform:scale(.95); transition:transform .3s;
+}
+.chart-modal.open .chart-box { transform:scale(1); }
+.chart-box-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
+.chart-close { background:none; border:none; color:var(--text-muted); font-size:22px; cursor:pointer; transition:color .2s; }
+.chart-close:hover { color:var(--text); }
+.chart-canvas-wrap { position:relative; height:300px; }
+
+/* 3-tab chart modal */
+.clf-chart-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+.clf-chart-tab {
+  padding:8px 16px; border-radius:100px; border:1.5px solid var(--tc,#22d3ee);
+  background:transparent; color:var(--tc,#22d3ee); font-family:var(--font-head);
+  font-size:13px; font-weight:600; cursor:pointer; transition:all .2s;
+}
+.clf-chart-tab:hover { opacity:.8; }
+.clf-chart-tab.active { background:var(--tc,#22d3ee); color:#060614; }
+.clf-chart-tab.all-tab { border-color:#facc15; color:#facc15; }
+.clf-chart-tab.all-tab.active { background:#facc15; color:#060614; }
+.chart-panel { display:none; }
+.chart-panel.active-panel { display:block; }
+.clf-chart-label { font-family:var(--font-head); font-size:15px; font-weight:700; margin-bottom:12px; }
+.clf-chart-verdict { margin-top:10px; font-size:12px; color:var(--text-muted); text-align:center; font-style:italic; }
+
+/* Classifier comparison cards */
+.clf-compare-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-top:24px; }
+.clf-card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:var(--radius); padding:20px; transition:border-color .2s;
+  position:relative; overflow:hidden;
+}
+.clf-card:hover { border-color:var(--border-hover); }
+.clf-card-name { font-family:var(--font-head); font-weight:700; font-size:15px; margin-bottom:12px; }
+.clf-card-name .loaded-badge { font-size:10px; background:var(--green); color:#fff; padding:2px 6px; border-radius:4px; margin-left:6px; font-family:var(--font-body); }
+.clf-metric { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:13px; }
+.clf-metric-label { color:var(--text-muted); }
+.clf-metric-val { font-family:var(--font-mono); font-weight:600; }
+.clf-bar { height:4px; background:var(--border); border-radius:2px; margin-top:3px; overflow:hidden; }
+.clf-bar-fill { height:100%; border-radius:2px; transition:width 1.2s cubic-bezier(.4,0,.2,1); width:0; }
+
+/* ── DATABASE PANEL ─────────────────── */
+.db-panel { margin-top:48px; }
+.db-panel-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+.db-panel-title { font-family:var(--font-head); font-size:20px; font-weight:700; }
+.db-stats-row { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+.db-stat-pill {
+  padding:8px 16px; background:var(--surface); border:1px solid var(--border);
+  border-radius:100px; font-size:13px; display:flex; align-items:center; gap:8px;
+}
+.db-stat-pill strong { font-family:var(--font-mono); color:var(--grad-a); }
+
+.db-table-wrap { overflow-x:auto; border-radius:var(--radius); border:1px solid var(--border); }
+.db-table { width:100%; border-collapse:collapse; font-size:13px; }
+.db-table th { padding:12px 16px; text-align:left; background:var(--bg3); font-family:var(--font-head); font-size:12px; letter-spacing:.06em; color:var(--text-muted); border-bottom:1px solid var(--border); white-space:nowrap; }
+.db-table td { padding:11px 16px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
+.db-table tr:last-child td { border-bottom:none; }
+.db-table tr:hover td { background:var(--surface); }
+.db-lbl { padding:3px 10px; border-radius:100px; font-size:11px; font-weight:700; font-family:var(--font-mono); }
+.db-lbl.fake { background:rgba(239,68,68,.15); color:#f87171; border:1px solid rgba(239,68,68,.3); }
+.db-lbl.genuine { background:rgba(34,197,94,.15); color:#4ade80; border:1px solid rgba(34,197,94,.3); }
+.db-empty { text-align:center; padding:40px; color:var(--text-muted); font-size:14px; }
+
+/* ── REPORT BUTTON ──────────────────── */
+.btn-report {
+  display:inline-flex; align-items:center; gap:8px;
+  padding:11px 24px; border-radius:100px;
+  background:linear-gradient(135deg,var(--grad-c),#f97316);
+  border:none; color:#060614; font-family:var(--font-head);
+  font-weight:700; font-size:14px; cursor:pointer;
+  transition:opacity .2s, transform .2s;
+}
+.btn-report:hover { opacity:.88; transform:translateY(-1px); }
+.btn-report:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+.btn-refresh {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:10px 18px; border-radius:100px;
+  background:transparent; border:1px solid var(--border-hover);
+  color:var(--text); font-family:var(--font-head);
+  font-weight:600; font-size:13px; cursor:pointer;
+  transition:all .2s;
+}
+.btn-refresh:hover { background:var(--surface); }
+
+/* Review text preview in table */
+.review-preview { max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted); font-size:12px; }
+
+/* ── LOADING SPINNER ────────────────── */
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+
+/* Toast */
+.toast {
+  position:fixed; bottom:24px; right:24px; z-index:9999;
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:var(--radius); padding:14px 20px;
+  font-size:14px; display:flex; align-items:center; gap:10px;
+  transform:translateY(80px); opacity:0;
+  transition:all .35s cubic-bezier(.4,0,.2,1);
+  max-width:320px;
+}
+.toast.show { transform:translateY(0); opacity:1; }
+.toast.success { border-color:rgba(34,197,94,.4); }
+.toast.error { border-color:rgba(239,68,68,.4); }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav" id="nav">
+  <div class="nav-inner">
+    <a href="#" class="logo">
+      <span class="logo-icon">◈</span>
+      <span class="logo-text">ReviewGuard<span class="logo-ai">AI</span></span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#how-it-works">How It Works</a></li>
+      <li><a href="#demo">Live Demo</a></li>
+      <li><a href="#classifiers">Classifiers</a></li>
+      <li><a href="#database">Database</a></li>
+    </ul>
+    <a href="#demo" class="btn-outline nav-cta">Try It Free →</a>
+    <button class="hamburger" id="hamburger" aria-label="Menu">☰</button>
+  </div>
+  <div class="mobile-menu" id="mobileMenu">
+    <a href="#how-it-works">How It Works</a>
+    <a href="#demo">Live Demo</a>
+    <a href="#classifiers">Classifiers</a>
+    <a href="#database">Database</a>
+    <a href="#demo" class="btn-outline">Try It Free →</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero" id="hero">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+  <div class="noise"></div>
+  <div class="hero-inner">
+    <div class="hero-badge">
+      <span class="badge-dot"></span>
+      3 ML Classifiers · SQLite Database · PDF Reports · Real-time Detection
+    </div>
+    <h1 class="hero-title">
+      Detect Fake Reviews<br/>
+      <span class="gradient-text">With 3 AI Models</span>
+    </h1>
+    <p class="hero-sub">
+      Compare Logistic Regression, Naive Bayes, and Random Forest classifiers.
+      Every prediction is saved to the database. Generate detailed PDF reports instantly.
+    </p>
+    <div class="hero-ctas">
+      <a href="#demo" class="btn-primary">Try All 3 Models →</a>
+      <a href="#database" class="btn-outline">View Database</a>
+    </div>
+    <div class="trusted-strip">
+      <p class="trusted-label">Trained on real Amazon review data</p>
+      <div class="trusted-logos">
+        <span class="trusted-logo">72K+ Reviews</span>
+        <span class="trusted-divider">·</span>
+        <span class="trusted-logo">TF-IDF Features</span>
+        <span class="trusted-divider">·</span>
+        <span class="trusted-logo">15K Vocab</span>
+        <span class="trusted-divider">·</span>
+        <span class="trusted-logo">SQLite DB</span>
+        <span class="trusted-divider">·</span>
+        <span class="trusted-logo">PDF Export</span>
+      </div>
+    </div>
+  </div>
+  <div class="hero-scroll"><span>Scroll</span><div class="scroll-line"></div></div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section" id="how-it-works">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Process</p>
+      <h2 class="section-title">How It Works</h2>
+      <p class="section-sub">From raw review text to database-backed analysis</p>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card" style="--delay:0s">
+        <div class="step-num">01</div>
+        <div class="step-icon">📋</div>
+        <h3>Select Classifier</h3>
+        <p>Choose from 3 ML models — Logistic Regression, Naive Bayes, or Random Forest. Each has different strengths.</p>
+        <div class="step-glow"></div>
+      </div>
+      <div class="step-connector"><div class="connector-line"></div><div class="connector-dot"></div><div class="connector-line"></div></div>
+      <div class="step-card" style="--delay:0.1s">
+        <div class="step-num">02</div>
+        <div class="step-icon">🧠</div>
+        <h3>AI Analysis</h3>
+        <p>TF-IDF vectorisation extracts 15,000 features from bi-gram patterns. The selected model predicts fake vs genuine.</p>
+        <div class="step-glow"></div>
+      </div>
+      <div class="step-connector"><div class="connector-line"></div><div class="connector-dot"></div><div class="connector-line"></div></div>
+      <div class="step-card" style="--delay:0.2s">
+        <div class="step-num">03</div>
+        <div class="step-icon">💾</div>
+        <h3>Saved to Database</h3>
+        <p>Every prediction is stored in SQLite with review text, features, classifier used, confidence, and timestamp.</p>
+        <div class="step-glow"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LIVE DEMO -->
+<section class="section section-dark" id="demo">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Live Demo</p>
+      <h2 class="section-title">Analyze a Review</h2>
+      <p class="section-sub">Select a classifier, paste a review, and the result saves to your database</p>
+    </div>
+    <div class="demo-grid">
+      <div class="demo-input-panel">
+
+        <!-- CLASSIFIER SELECTOR -->
+        <div class="classifier-select-wrap">
+          <div class="clf-label">SELECT CLASSIFIER</div>
+          <div class="clf-tabs">
+            <button class="clf-tab active" data-clf="Logistic Regression" onclick="selectClassifier(this)">
+              🔵 Logistic Regression
+            </button>
+            <button class="clf-tab" data-clf="Naive Bayes" onclick="selectClassifier(this)">
+              🟣 Naive Bayes
+            </button>
+            <button class="clf-tab" data-clf="Random Forest" onclick="selectClassifier(this)">
+              🟢 Random Forest
+            </button>
+          </div>
+        </div>
+
+        <!-- CATEGORY -->
+        <select class="category-select" id="categorySelect">
+          <option value="General">Category: General</option>
+          <option value="Electronics">Electronics</option>
+          <option value="Home & Kitchen">Home & Kitchen</option>
+          <option value="Books">Books</option>
+          <option value="Clothing">Clothing</option>
+          <option value="Sports">Sports</option>
+          <option value="Beauty">Beauty</option>
+          <option value="Toys">Toys</option>
+          <option value="Automotive">Automotive</option>
+        </select>
+
+        <div class="input-label">Review Text</div>
+        <textarea id="reviewInput" class="review-textarea" placeholder="Paste a product review here…
+
+Example: &quot;This product is absolutely amazing! Best purchase ever! 5 stars! Will buy again! Highly recommend to everyone!!!&quot;"></textarea>
+
+        <div class="demo-controls">
+          <button class="btn-sample" onclick="loadSample('fake')">Load Fake Sample</button>
+          <button class="btn-sample" onclick="loadSample('genuine')">Load Genuine Sample</button>
+          <button class="btn-primary analyze-btn" id="analyzeBtn" onclick="analyzeReview()">
+            <span id="btnText">Analyze Review →</span>
+            <span id="btnSpinner" class="spinner hidden"></span>
+          </button>
+        </div>
+
+        <div class="db-saved" id="dbSaved">
+          <div class="db-dot"></div>
+          <span id="dbSavedMsg">Saved to database (ID: —)</span>
+        </div>
+      </div>
+
+      <div class="demo-result-panel" id="resultPanel">
+        <div class="result-placeholder" id="resultPlaceholder">
+          <div class="placeholder-icon">◈</div>
+          <p>Select a classifier and analyze a review</p>
+          <p style="font-size:12px;margin-top:8px;opacity:.5">Results auto-save to database</p>
+        </div>
+        <div class="result-card hidden" id="resultCard">
+          <div class="result-header">
+            <div class="result-verdict" id="resultVerdict">—</div>
+            <div class="result-confidence" id="resultConfidence">—</div>
+          </div>
+          <div class="confidence-bar-wrap">
+            <div class="confidence-bar-track">
+              <div class="confidence-bar-fill" id="confidenceFill"></div>
+            </div>
+            <span class="confidence-label">Confidence</span>
+          </div>
+          <div class="flags-section">
+            <p class="flags-title">Detection Flags</p>
+            <div class="flags-list" id="flagsList"></div>
+          </div>
+          <div class="result-meta">
+            <span id="metaTime"></span>
+            <span id="metaClassifier">—</span>
+          </div>
+        </div>
+        <div class="error-card hidden" id="errorCard">
+          <div class="error-icon">⚠</div>
+          <p class="error-title">Analysis Failed</p>
+          <p class="error-msg" id="errorMsg">Could not connect to API. Make sure backend is running.</p>
+          <button class="btn-outline" onclick="retryAnalysis()">Retry</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CLASSIFIER PERFORMANCE -->
+<section class="section" id="classifiers">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Comparison</p>
+      <h2 class="section-title">3 Classifier Performance</h2>
+      <p class="section-sub">Logistic Regression · Naive Bayes · Random Forest trained on 57K+ samples</p>
+    </div>
+
+    <!-- STAT RINGS - existing 4 metrics for best classifier -->
+    <div class="stats-grid" id="stats">
+      <div class="stat-card" data-target="93.5" data-suffix="%" data-label="Accuracy">
+        <div class="stat-ring">
+          <svg viewBox="0 0 80 80" class="ring-svg">
+            <circle cx="40" cy="40" r="34" class="ring-bg"/>
+            <circle cx="40" cy="40" r="34" class="ring-fill" id="ring-accuracy" style="--pct:93.5"/>
+          </svg>
+          <span class="ring-value" id="val-accuracy">0%</span>
+        </div>
+        <p class="stat-label">Accuracy</p>
+        <p class="stat-desc">Best classifier (LR)</p>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ring">
+          <svg viewBox="0 0 80 80" class="ring-svg">
+            <circle cx="40" cy="40" r="34" class="ring-bg"/>
+            <circle cx="40" cy="40" r="34" class="ring-fill ring-purple" id="ring-precision" style="--pct:92.6"/>
+          </svg>
+          <span class="ring-value" id="val-precision">0%</span>
+        </div>
+        <p class="stat-label">Precision</p>
+        <p class="stat-desc">Best classifier (LR)</p>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ring">
+          <svg viewBox="0 0 80 80" class="ring-svg">
+            <circle cx="40" cy="40" r="34" class="ring-bg"/>
+            <circle cx="40" cy="40" r="34" class="ring-fill ring-cyan" id="ring-recall" style="--pct:94.6"/>
+          </svg>
+          <span class="ring-value" id="val-recall">0%</span>
+        </div>
+        <p class="stat-label">Recall</p>
+        <p class="stat-desc">Best classifier (LR)</p>
+      </div>
+      <div class="stat-card">
+        <div class="stat-ring">
+          <svg viewBox="0 0 80 80" class="ring-svg">
+            <circle cx="40" cy="40" r="34" class="ring-bg"/>
+            <circle cx="40" cy="40" r="34" class="ring-fill ring-amber" id="ring-f1" style="--pct:93.6"/>
+          </svg>
+          <span class="ring-value" id="val-f1">0%</span>
+        </div>
+        <p class="stat-label">F1 Score</p>
+        <p class="stat-desc">Best classifier (LR)</p>
+      </div>
+    </div>
+
+    <!-- CLASSIFIER COMPARE SECTION -->
+    <div class="perf-section">
+      <div class="perf-header">
+        <div class="perf-title">All Classifiers Compared</div>
+        <button class="btn-chart" onclick="openChartModal()">
+          📊 Show Performance Graphs
+        </button>
+      </div>
+      <div class="clf-compare-grid" id="clfCompareGrid">
+        <!-- injected by JS -->
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DATABASE PANEL -->
+<section class="section section-dark" id="database">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Storage</p>
+      <h2 class="section-title">Prediction Database</h2>
+      <p class="section-sub">Every analysis is automatically saved with features, classifier, and timestamp</p>
+    </div>
+
+    <div class="db-panel">
+      <div class="db-panel-header">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <div class="perf-title" style="font-size:16px;">Recent Predictions</div>
+          <button class="btn-refresh" onclick="loadDatabase()">↻ Refresh</button>
+          <button class="btn-refresh" id="clearBtn" onclick="clearDatabase()" style="background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.4);color:#ef4444;">🗑 Clear All</button>
+        </div>
+        <button class="btn-report" id="reportBtn" onclick="downloadReport()">
+          📄 Generate Full Report
+        </button>
+      </div>
+
+      <div class="db-stats-row" id="dbStatsRow">
+        <div class="db-stat-pill">Total: <strong id="statTotal">—</strong></div>
+        <div class="db-stat-pill">Fake: <strong id="statFake">—</strong></div>
+        <div class="db-stat-pill">Genuine: <strong id="statGenuine">—</strong></div>
+        <div class="db-stat-pill">Fake Rate: <strong id="statFakeRate">—</strong></div>
+      </div>
+
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Label</th>
+              <th>Confidence</th>
+              <th>Classifier</th>
+              <th>Category</th>
+              <th>Review Preview</th>
+              <th>Date & Time</th>
+            </tr>
+          </thead>
+          <tbody id="dbTableBody">
+            <tr><td colspan="7" class="db-empty">No predictions yet. Analyze a review above to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CHART MODAL -->
+<div class="chart-modal" id="chartModal" onclick="closeChartIfOutside(event)">
+  <div class="chart-box" style="width:min(820px,96vw);">
+    <div class="chart-box-header">
+      <div>
+        <h3 style="font-family:var(--font-head);font-size:18px;margin-bottom:4px">📊 Classifier Performance — All 3 Models</h3>
+        <p style="font-size:13px;color:var(--text-muted)">Accuracy · Precision · Recall · F1 Score per classifier</p>
+      </div>
+      <button class="chart-close" onclick="closeChartModal()">✕</button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="clf-chart-tabs" id="clfChartTabs">
+      <button class="clf-chart-tab active" onclick="switchChartTab(0,this)" style="--tc:#22d3ee">Logistic Regression</button>
+      <button class="clf-chart-tab" onclick="switchChartTab(1,this)" style="--tc:#a855f7">Naive Bayes</button>
+      <button class="clf-chart-tab" onclick="switchChartTab(2,this)" style="--tc:#22c55e">Random Forest</button>
+      <button class="clf-chart-tab all-tab" onclick="switchChartTab(3,this)" style="--tc:#facc15">All Together</button>
+    </div>
+
+    <!-- Per-classifier charts -->
+    <div id="chartPanel0" class="chart-panel active-panel">
+      <div class="clf-chart-label" style="color:#22d3ee">Logistic Regression</div>
+      <div class="chart-canvas-wrap"><canvas id="chart0"></canvas></div>
+      <div class="clf-chart-verdict">Best accuracy — recommended for balanced tasks</div>
+    </div>
+    <div id="chartPanel1" class="chart-panel">
+      <div class="clf-chart-label" style="color:#a855f7">Naive Bayes</div>
+      <div class="chart-canvas-wrap"><canvas id="chart1"></canvas></div>
+      <div class="clf-chart-verdict">Fastest inference — great for high-throughput pipelines</div>
+    </div>
+    <div id="chartPanel2" class="chart-panel">
+      <div class="clf-chart-label" style="color:#22c55e">Random Forest</div>
+      <div class="chart-canvas-wrap"><canvas id="chart2"></canvas></div>
+      <div class="clf-chart-verdict">Robust ensemble — strong on noisy / short reviews</div>
+    </div>
+    <div id="chartPanel3" class="chart-panel">
+      <div class="clf-chart-label" style="color:#facc15">All 3 Classifiers — Side-by-Side</div>
+      <div class="chart-canvas-wrap"><canvas id="chart3"></canvas></div>
+      <div class="clf-chart-verdict">Compare all classifiers on every metric simultaneously</div>
+    </div>
+
+    <div style="margin-top:14px;font-size:12px;color:var(--text-muted);text-align:center;">
+      Dataset: 57,778 Amazon reviews &nbsp;·&nbsp; 80/20 train-test split &nbsp;·&nbsp; TF-IDF (15k features, 1-2 ngrams)
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="logo">
+          <span class="logo-icon">◈</span>
+          <span class="logo-text">ReviewGuard<span class="logo-ai">AI</span></span>
+        </div>
+        <p class="footer-tagline">Enterprise-grade fake review detection — 3 ML classifiers, SQLite database, PDF reports.</p>
+      </div>
+      <div class="footer-links-grid">
+        <div class="footer-col">
+          <p class="footer-col-title">Features</p>
+          <a href="#demo">Live Demo</a>
+          <a href="#classifiers">3 Classifiers</a>
+          <a href="#database">Database</a>
+        </div>
+        <div class="footer-col">
+          <p class="footer-col-title">ML Models</p>
+          <a href="#">Logistic Regression</a>
+          <a href="#">Naive Bayes</a>
+          <a href="#">Random Forest</a>
+        </div>
+        <div class="footer-col">
+          <p class="footer-col-title">Stack</p>
+          <a href="#">Python · scikit-learn</a>
+          <a href="#">FastAPI · SQLite</a>
+          <a href="#">ReportLab · TF-IDF</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2026 ReviewGuard AI v3.0 — ML Final Year Project</p>
+      <p>3 Classifiers · SQLite · PDF Reports</p>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
